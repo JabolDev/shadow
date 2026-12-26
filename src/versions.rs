@@ -166,8 +166,9 @@ impl Versions {
     /// A fade: what Read returned at `step` for `path` is no longer in view.
     pub fn forget(&mut self, path: &str, step: u64) {
         if let Some(seen) = self.files.get_mut(path) {
+            let before = seen.shown.len();
             seen.shown.retain(|r| r.step != step);
-            self.dirty = true;
+            self.dirty |= seen.shown.len() != before;
         }
     }
 

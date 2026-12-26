@@ -381,6 +381,9 @@ impl Call {
 /// The turn's steps. Ok(None): the turn already sent `turn.end` (done).
 async fn drive(t: &Arc<Turn>, start: Start) -> io::Result<Option<End>> {
     let mut wire = Wire::load(&t.session.wire_path())?;
+    if !wire.faded.is_empty() {
+        context::forget_faded_reads(&wire, &t.cwd, &mut t.versions());
+    }
     let now = now_ms();
     // Cold wake: the cache is gone anyway, so every candidate fades now.
     if t.ctx.cold(wire.last_model_call_at, now) {

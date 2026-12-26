@@ -6,6 +6,7 @@
 use crate::session::{Session, TaskState};
 use crate::tools::{self, UNCHANGED_SINCE, resolve};
 use crate::turn::Call;
+use crate::versions::Versions;
 use crate::wire::{self, Wire};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
@@ -171,6 +172,17 @@ fn kept<'a>(items: &'a [Item], name: &str) -> Option<&'a Item> {
     items.iter().find(|i| {
         i.name == name && i.input == newest.input && i.step == step && i.repeat_of.is_none()
     })
+}
+
+/// A crash can leave versions.json one save behind a committed fade.
+pub fn forget_faded_reads(wire: &Wire, cwd: &Path, versions: &mut Versions) {
+    for item in items(&wire.messages, cwd) {
+        if wire.faded.contains(&item.id)
+            && let Some(path) = item.view
+        {
+            versions.forget(&path, item.step);
+        }
+    }
 }
 
 /// A fade: the stub of each faded call, the Reads (path, step) whose lines
