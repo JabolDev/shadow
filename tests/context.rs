@@ -240,6 +240,40 @@ fn c3_c4_a_cold_turn_fades_first_and_a_faded_read_reads_again() {
 }
 
 #[test]
+fn a_committed_fade_repairs_a_stale_version_table_after_restart() {
+    let mut e = Env::new("fade-crash", vec![], vec![]);
+    write(&e.work.join("note.txt"), "first line\nsecond line\n");
+    let read = |id: &str, offset: u64| json!({ "id": id, "name": "Read", "input": { "file_path": "note.txt", "offset": offset, "limit": 1 } });
+    e.fake.push([
+        calls(json!([read("first", 1)])),
+        calls(json!([read("second", 2)])),
+        json!({ "text": "ok" }),
+    ]);
+    let t = e.start("c", "read", json!({}));
+    assert_eq!(e.end(&t)["reason"], "done");
+
+    // Crash after committing the marker but before replacing versions.json.
+    let marker = json!({ "kind": "fade", "stubs": { "first": "[Faded to save context]" } });
+    write(
+        &e.data.join("sessions/c/wire.jsonl"),
+        &format!("{}{marker}\n", e.wire("c")),
+    );
+    e.restart();
+    e.fake.push([
+        calls(json!([read("again", 1), read("kept", 2)])),
+        json!({ "text": "ok" }),
+    ]);
+    let t = e.start("c", "read again", json!({}));
+    assert_eq!(e.end(&t)["reason"], "done");
+    let results = results_by_id(e.fake.bodies().last().unwrap());
+    assert!(results["again"].contains("first line"), "{results:?}");
+    assert!(
+        results["kept"].starts_with("Unchanged since step 2"),
+        "{results:?}"
+    );
+}
+
+#[test]
 fn c7_the_gauge_speaks_at_50_75_and_90_once_each() {
     let mut e = Env::new("c7", vec![], vec![]);
     for tokens in [400, 520, 560, 760, 800, 905, 950] {
